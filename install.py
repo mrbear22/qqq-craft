@@ -1,4 +1,5 @@
 """Мережа і встановлення: HTTP з кешем, гра, Java, мод-лоадери, модпаки."""
+import fnmatch
 import hashlib
 import json
 import logging
@@ -429,13 +430,39 @@ class Installer:
 
 MANIFEST = ".qqq-pack.json"
 UPDATABLE = ("mods", "config")
-PROTECTED = ("options.txt", "servers.dat")
+# Налаштування гравця: ставляться лише в нове встановлення, далі оновлення їх не перезаписує й не видаляє.
+PROTECTED = (
+    "options.txt", "servers.dat",
+    # клієнтські конфіги будь-яких модів (налаштування DAP — coopmoves_client.json; coopmoves.json вмикає
+    # прийоми й типи пакетів на обох боках, тож лишається з пака)
+    "config/*-client.*", "config/*-client-*", "config/*_client.*", "config/*.client.*", "config/*/client.*",
+    # графіка
+    "config/iris.properties", "config/sodium-options.json", "config/sodium-extra-options.json",
+    "config/sodium-extra.properties", "config/sodium-fingerprint.json", "config/fabric/indigo-renderer.properties",
+    # моди лише для клієнта
+    "config/MouseTweaks.cfg", "config/WalksyLib/*", "config/badoptimizations.txt", "config/bobby.conf", "config/brb.toml",
+    "config/chat_heads.json5", "config/dynamic_fps.json", "config/f5zoom.toml", "config/fallingleaves.json",
+    "config/immediatelyfast.json", "config/lambdynlights.toml", "config/modmenu.json", "config/moreculling.toml",
+    "config/shieldfixes.json", "config/zoomify.json",
+    # клієнтська частина інших модів: мапа, підказки, звук, голосовий чат, інтерфейс
+    "config/xaero/*/profiles/*", "config/xaero*.txt", "config/jade/*", "config/sound_physics_remastered/*",
+    "config/voicechat/category-volumes.properties", "config/voicechat/player-volumes.properties",
+    "config/voicechat/username-cache.json", "config/appleskin.json5", "config/emi.css", "config/entityculling.json",
+    "config/fzzy_config/keybinds.toml", "config/inventorymanagement.toml", "config/libgui.json5",
+    "config/notenoughanimations.json", "config/simple-rpc/*", "config/simplytooltips/*", "config/skinlayers.json",
+    "config/talkbubbles.json5", "config/trender.json", "config/voicemouth.json",
+)
 OVERRIDES = ("overrides/", "client-overrides/")
 
 
+def protected(relative: str) -> bool:
+    relative = relative.replace("\\", "/")
+    return any(fnmatch.fnmatchcase(relative, pattern) for pattern in PROTECTED)
+
+
 def keep_existing(relative: str, target: Path, update: bool) -> bool:
-    """Наявний файл перезаписується лише з новою версією паку, options.txt і servers.dat — ніколи."""
-    return target.exists() and (not update or relative.replace("\\", "/") in PROTECTED)
+    """Наявний файл перезаписується лише з новою версією паку, налаштування гравця (PROTECTED) — ніколи."""
+    return target.exists() and (not update or protected(relative))
 
 
 class LaunchTarget(NamedTuple):
@@ -621,7 +648,7 @@ class Instance:
             root = self.dir / folder
             for item in root.rglob("*") if root.is_dir() else []:
                 relative = item.relative_to(self.dir).as_posix()
-                if item.is_file() and relative not in provided:
+                if item.is_file() and relative not in provided and not protected(relative):
                     item.unlink(missing_ok=True)
                     log.info("Прибрано зайве: %s", relative)
 
